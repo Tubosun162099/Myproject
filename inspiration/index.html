@@ -219,24 +219,32 @@ $("theme").setAttribute("aria-checked",document.documentElement.dataset.theme===
 $("year").textContent=new Date().getFullYear();
 
 /* api */
+const LK="shelf-local";let local=false;
+const readLocal=()=>{try{const v=JSON.parse(localStorage.getItem(LK)||"[]");return Array.isArray(v)?v.map(clean):[]}catch{return []}};
+const writeLocal=()=>{try{localStorage.setItem(LK,JSON.stringify(sites));return true}catch{return false}};
 async function api(method,body){
  const r=await fetch("/api/sites",{method,headers:{"x-passcode":pass,...(body?{"content-type":"application/json"}:{})},body:body?JSON.stringify(body):undefined,cache:"no-store"});
  if(r.status===401){lockUp("That passcode didn't work.");throw new Error("auth")}
+ if(r.status===503)throw new Error("no_storage");
  if(!r.ok)throw new Error("http "+r.status);
  return r.json();
 }
 function persist(){
+ if(local){$("status").textContent=writeLocal()?"Saved in this browser. Cloud saving isn't switched on yet, so these sites stay on this device for now.":"This browser won't let the page save. Use Backup to keep a copy.";return Promise.resolve()}
  const snapshot=sites.map(s=>({...s}));
  $("status").textContent="Saving…";
- saving=saving.then(()=>api("PUT",{sites:snapshot})).then(()=>{$("status").textContent="All changes saved."}).catch(e=>{if(e.message!=="auth"){$("status").textContent="Couldn't save. Check your connection; your last change will retry with the next one.";showToast("Couldn't save that change.",false)}});
+ saving=saving.then(()=>api("PUT",{sites:snapshot})).then(()=>{$("status").textContent="All changes saved.";try{localStorage.removeItem(LK)}catch{}}).catch(e=>{if(e.message!=="auth"){writeLocal();$("status").textContent="Couldn't save to the cloud. A copy is kept in this browser and will upload with your next change.";showToast("Couldn't save that change to the cloud.",false)}});
  return saving;
 }
 async function load(){
  $("status").textContent="Loading your shelf…";
- const d=await api("GET");
+ let d;
+ try{d=await api("GET")}catch(e){if(e.message!=="no_storage")throw e;local=true;sites=readLocal();render();persist();return}
+ local=false;
  sites=(d.sites||[]).map(clean);
- $("status").textContent=sites.length?"":"Connected. Your shelf saves automatically.";
- render();
+ const have=new Set(sites.map(s=>s.url)),extra=readLocal().filter(s=>!have.has(s.url));
+ if(extra.length){sites.push(...extra);render();await persist();showToast(`Moved ${extra.length} site${extra.length>1?"s":""} from this browser to the cloud`,false)}
+ else{$("status").textContent=sites.length?"":"Connected. Your shelf saves automatically.";render()}
 }
 function lockUp(msg){pass="";try{localStorage.removeItem(PK)}catch{}$("lock").hidden=false;$("lockErr").textContent=msg||"";$("lockErr").hidden=!msg;$("pass").value="";setTimeout(()=>$("pass").focus(),50)}
 $("lockForm").addEventListener("submit",async e=>{

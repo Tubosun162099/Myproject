@@ -44,6 +44,7 @@ export default async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
   if (!process.env.SHELF_PASSCODE) return res.status(500).json({ error: "SHELF_PASSCODE is not set" });
   if (!passOk(req.headers["x-passcode"])) return res.status(401).json({ error: "Wrong passcode" });
+  if (!process.env.BLOB_READ_WRITE_TOKEN) return res.status(503).json({ error: "no_storage" });
 
   try {
     if (req.method === "GET") {
