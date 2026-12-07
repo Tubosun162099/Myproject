@@ -311,7 +311,7 @@ async function addPictures(files,cat){
  let n=0;
  for(const f of list){
   try{const {blob,w,h}=await shrink(f);const it={id:newId(),title:titleOf(f),url:"",note:"",category:cat,img:blob,w,h,added:Date.now()};await dbPut(it);items.push(it);n++}
-  catch(e){showToast(e.name==="QuotaExceededError"?"This browser is out of space. Download a backup and delete some pictures.":"Couldn't add "+(f.name||"that picture")+".")}
+  catch(e){showToast(e.name==="QuotaExceededError"?"This browser is out of space. Delete some pictures to make room.":"Couldn't add "+(f.name||"that picture")+".")}
  }
  render();return n;
 }
