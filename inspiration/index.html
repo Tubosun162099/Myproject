@@ -49,6 +49,8 @@ button,input,textarea,select{font:inherit;color:inherit;letter-spacing:inherit}
 .tab.on{background:var(--text);color:var(--bg);border-color:var(--text)}
 .tab small{opacity:.6;margin-left:6px;font-size:13px}
 .tab.add{border-style:dashed}
+.quick{display:flex;gap:8px;margin-top:16px}.quick input{flex:1;min-height:48px;border-radius:24px;padding:0 20px}.quick .btn{min-height:48px}
+@media(max-width:560px){.quick .btn{padding:0 14px}}
 .catTools{display:flex;gap:14px;font-size:14px;color:var(--muted);padding:0 0 12px}
 .catTools button{background:none;border:0;padding:6px 0;color:inherit;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
 .catTools button:hover{color:var(--text)}
@@ -141,8 +143,9 @@ textarea{min-height:70px;resize:vertical}
    <svg class="moon" viewBox="0 0 12 12" fill="none"><path d="M10.2 7.4A4.6 4.6 0 1 1 4.6 1.8a3.6 3.6 0 0 0 5.6 5.6Z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg>
    <svg class="sun" viewBox="0 0 12 12" fill="none"><circle cx="6" cy="6" r="2.2" stroke="currentColor" stroke-width="1.2"/><path d="M6 .8v1.2M6 10v1.2M.8 6H2M10 6h1.2M2.3 2.3l.85.85M8.85 8.85l.85.85M2.3 9.7l.85-.85M8.85 3.15l.85-.85" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>
   </button>
-  <button class="btn solid" id="addBtn" type="button">+ Add</button>
+  <button class="btn" id="addBtn" type="button">+ Picture</button>
  </div>
+ <form class="quick" id="quick" autocomplete="off"><input id="qUrl" inputmode="url" placeholder="Paste a website link here…" aria-label="Website link to save"><button class="btn solid" type="submit">Save link</button></form>
  <nav class="tabs" id="tabs" aria-label="Categories"></nav>
  <div class="catTools" id="catTools" hidden><button id="renCat" type="button">Rename category</button><button id="delCat" type="button">Delete category</button></div>
 </header>
@@ -151,8 +154,7 @@ textarea{min-height:70px;resize:vertical}
  <div class="wall" id="wall"></div>
  <div class="empty" id="empty" hidden role="button" tabindex="0">
   <h2 id="emptyTitle">Add your first link or picture</h2>
-  <p>Save a website link, or drag screenshots onto this page (paste with Ctrl+V / ⌘V works too).</p>
-  <span class="btn solid">+ Add</span>
+  <p>Paste a website link in the box above and press Save link. For pictures, drag screenshots onto this page or press + Picture.</p>
  </div>
 </main>
 
@@ -285,7 +287,7 @@ let mode="link";
 function setMode(m){mode=m;$("mLink").classList.toggle("on",m==="link");$("mPic").classList.toggle("on",m==="pic");$("zone").hidden=m!=="pic";$("urlLbl").textContent=m==="pic"?"Website link (optional)":"Website link";$("aErr").hidden=true;(m==="pic"?$("zone"):$("aUrl")).focus()}
 $("mLink").onclick=()=>setMode("link");$("mPic").onclick=()=>setMode("pic");
 function openAdd(m){$("addForm").reset();setPending(null);$("aErr").hidden=true;render();$("addDlg").showModal();setMode(m==="pic"?"pic":"link")}
-$("addBtn").onclick=()=>openAdd();$("empty").onclick=()=>openAdd();$("empty").onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();openAdd()}};
+$("addBtn").onclick=()=>openAdd("pic");$("empty").onclick=()=>$("qUrl").focus();$("empty").onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();$("qUrl").focus()}};
 $("aCancel").onclick=()=>$("addDlg").close();
 $("zone").onclick=()=>{$("file").dataset.mode="dialog";$("file").click()};
 $("zone").onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();$("zone").click()}};
@@ -310,15 +312,30 @@ $("addForm").addEventListener("submit",async e=>{
  }catch(err){$("aErr").textContent=err.name==="QuotaExceededError"?"This browser is out of space.":(err.message||"Couldn't save that.");$("aErr").hidden=false}
 });
 
+/* ---------- quick link box ---------- */
+const looksLikeUrl=t=>!!t&&!/\s/.test(t)&&t.length<2000&&!!normUrl(t)&&(/^https?:\/\//i.test(t)||/^[\w-]+(\.[\w-]+)+(\/|$)/.test(t));
+async function saveLink(raw,title){
+ const url=normUrl(raw);if(!url){showToast("That doesn't look like a website link.");return false}
+ const dup=items.find(i=>i.url===url);if(dup){showToast("You already saved that link");openViewer(dup.id);return false}
+ const cat=cur===UNSORTED?"":cur;
+ const it={id:newId(),title:(title||"").slice(0,80)||nameFrom(url),url,note:"",category:cat,img:null,w:0,h:0,added:Date.now()};
+ try{await dbPut(it)}catch(e){showToast(e.name==="QuotaExceededError"?"This browser is out of space.":"Couldn't save that link.");return false}
+ items.push(it);render();showToast(`Link saved to ${cat||"Unsorted"}`);return true}
+$("quick").addEventListener("submit",async e=>{e.preventDefault();const v=$("qUrl").value.trim();if(!v){$("qUrl").focus();return}if(await saveLink(v))$("qUrl").value=""});
+
 /* ---------- drop anywhere + paste ---------- */
 let dragDepth=0;
-const hasFiles=e=>[...(e.dataTransfer?.types||[])].includes("Files");
+const hasFiles=e=>{const t=[...(e.dataTransfer?.types||[])];return t.includes("Files")||t.includes("text/uri-list")};
 addEventListener("dragenter",e=>{if(!hasFiles(e)||document.querySelector("dialog[open]"))return;dragDepth++;$("drop").hidden=false});
 addEventListener("dragleave",()=>{if(--dragDepth<=0){dragDepth=0;$("drop").hidden=true}});
 addEventListener("dragover",e=>{if(hasFiles(e))e.preventDefault()});
-addEventListener("drop",async e=>{if(!hasFiles(e))return;e.preventDefault();dragDepth=0;$("drop").hidden=true;if(document.querySelector("dialog[open]"))return;const n=await addPictures(e.dataTransfer.files,cur===UNSORTED?"":cur);if(n)showToast(`Added ${n} picture${n>1?"s":""} to ${cur&&cur!==UNSORTED?cur:"Unsorted"}`)});
+addEventListener("drop",async e=>{if(!hasFiles(e))return;e.preventDefault();dragDepth=0;$("drop").hidden=true;if(document.querySelector("dialog[open]"))return;if(!e.dataTransfer.files.length){const u=(e.dataTransfer.getData("text/uri-list")||"").split(/\r?\n/).find(l=>l&&!l.startsWith("#"));if(u)await saveLink(u);return}const n=await addPictures(e.dataTransfer.files,cur===UNSORTED?"":cur);if(n)showToast(`Added ${n} picture${n>1?"s":""} to ${cur&&cur!==UNSORTED?cur:"Unsorted"}`)});
 addEventListener("paste",async e=>{
- const fs=[...(e.clipboardData?.files||[])].filter(f=>f.type.startsWith("image/"));if(!fs.length)return;
+ const fs=[...(e.clipboardData?.files||[])].filter(f=>f.type.startsWith("image/"));
+ if(!fs.length){const el=document.activeElement,typing=el&&(el.matches("input,textarea,select")||el.isContentEditable);
+  if(typing||document.querySelector("dialog[open]"))return;
+  const txt=(e.clipboardData?.getData("text")||"").trim();if(!looksLikeUrl(txt))return;
+  e.preventDefault();await saveLink(txt);return}
  if($("addDlg").open){e.preventDefault();setMode("pic");setPending({file:fs[0],url:URL.createObjectURL(fs[0])});return}
  if(document.querySelector("dialog[open]"))return;
  e.preventDefault();const n=await addPictures(fs,cur===UNSORTED?"":cur);if(n)showToast(`Pasted into ${cur&&cur!==UNSORTED?cur:"Unsorted"}`);
