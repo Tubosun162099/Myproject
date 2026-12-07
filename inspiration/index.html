@@ -122,11 +122,6 @@ textarea{min-height:70px;resize:vertical}
 .toast.show{opacity:1;transform:translate(-50%,0);pointer-events:auto}
 .toast button{background:none;border:0;color:inherit;text-decoration:underline;cursor:pointer;padding:4px}
 
-.foot{display:flex;flex-wrap:wrap;gap:22px;padding:60px var(--g) 40px;color:var(--muted);font-size:14px}
-.foot button{background:none;border:0;padding:0;color:inherit;cursor:pointer}
-.foot button:hover,.foot a:hover{color:var(--text)}
-.foot .r{margin-left:auto}
-.foot .r button{text-decoration:underline;text-underline-offset:3px}
 .lockTxt{margin:0;color:var(--muted);font-size:15px}
 
 @media(max-width:760px){.vw{grid-template-columns:minmax(0,1fr)}.vw .pic{max-height:55vh}.vw .pic img{max-height:55vh}}
@@ -160,16 +155,9 @@ textarea{min-height:70px;resize:vertical}
  </div>
 </main>
 
-<footer class="foot">
- <a href="https://tubosun.site/">tubosun.site</a>
- <button id="exportBtn" type="button">Download backup</button>
- <button id="importBtn" type="button">Restore backup</button>
- <span class="r" id="syncSt">Saved in this browser</span>
-</footer>
 
 <div class="drop" id="drop" hidden>Drop to add</div>
 <input type="file" id="file" accept="image/*" multiple hidden>
-<input type="file" id="backupFile" accept="application/json,.json" hidden>
 
 <dialog id="addDlg">
  <form class="dl" id="addForm" method="dialog">
@@ -266,16 +254,16 @@ async function flush(){
   if(its.length||c){const r=await api("POST",{items:its.map(meta),...(c?{cats}:{})});if(!r.ok)throw 0;
    for(const it of its)if(items.some(x=>x.id===it.id)){it.dirty=false;it.synced=true;await dbPutLocal(it)}}
   if(ids.length){const r=await api("DELETE",{ids});if(!r.ok)throw 0;for(const id of ids)delQ.delete(id);saveDelQ()}
-  setSync("on");
- }catch{for(const it of its)if(!pushQ.has(it.id))pushQ.set(it.id,it);if(c)catsDirty=true;setSync("err")}
+  
+ }catch{for(const it of its)if(!pushQ.has(it.id))pushQ.set(it.id,it);if(c)catsDirty=true;}
 }
 async function pull(){
  if(syncing||!idb)return;syncing=true;
  try{
-  if(!pass){syncOn=false;setSync("off");showLock();return}
-  let r;try{r=await api("GET")}catch{setSync("err");return}
-  if(r.status===401||r.status===429){pass="";try{localStorage.removeItem("insp-pass")}catch{}syncOn=false;setSync("off");showLock(r.status===429?"Too many wrong tries. Wait 15 minutes, then try again.":"That passcode didn't work. Try again.");return}
-  if(!r.ok){syncOn=false;setSync(r.status===503?"unset":"err");return}
+  if(!pass){syncOn=false;showLock();return}
+  let r;try{r=await api("GET")}catch{return}
+  if(r.status===401||r.status===429){pass="";try{localStorage.removeItem("insp-pass")}catch{}syncOn=false;showLock(r.status===429?"Too many wrong tries. Wait 15 minutes, then try again.":"That passcode didn't work. Try again.");return}
+  if(!r.ok){syncOn=false;return}
   const d=await r.json();syncOn=true;
   const remote=new Map((d.items||[]).map(x=>[x.id,x]));
   for(const it of [...items]){
@@ -293,15 +281,8 @@ async function pull(){
   render();await flush();
  }finally{syncing=false}
 }
-function setSync(st){
- const el=$("syncSt");
- if(st==="on"){el.innerHTML=`Synced on all your devices · <button type="button" id="signOut">Sign out</button>`;$("signOut").onclick=()=>{pass="";syncOn=false;try{localStorage.removeItem("insp-pass")}catch{}setSync("off");showToast("Signed out on this device")}}
- else if(st==="off"){el.innerHTML=`Saved in this browser only · <button type="button" id="signIn">Turn on sync</button>`;$("signIn").onclick=()=>showLock()}
- else if(st==="unset")el.textContent="Saved in this browser (online sync isn't set up yet)";
- else el.textContent="Couldn't reach sync. Saved here; will retry.";
-}
 function showLock(msg){if($("lockDlg").open)return;$("lockPass").value="";$("lockErr").textContent=msg||"";$("lockErr").hidden=!msg;$("lockDlg").showModal();$("lockPass").focus()}
-$("lockLater").onclick=()=>{$("lockDlg").close();setSync("off")};
+$("lockLater").onclick=()=>$("lockDlg").close();
 $("lockForm").addEventListener("submit",async e=>{
  e.preventDefault();const v=$("lockPass").value;if(!v){$("lockPass").focus();return}
  pass=v;let r=null;try{r=await api("GET")}catch{}
@@ -462,30 +443,6 @@ async function attachPicture(it,f){try{const s=await shrink(f);it.img=s.blob;it.
 $("vDel").onclick=async()=>{const it=viewing;viewing=null;$("viewer").close();items=items.filter(x=>x.id!==it.id);await dbDel(it.id);lastDeleted=it;render();showToast("Deleted",true)};
 $("tUndo").onclick=async()=>{if(!lastDeleted)return;const it=lastDeleted;lastDeleted=null;await dbPut(it);items.push(it);render();$("toast").classList.remove("show")};
 function showToast(m,undo){$("tMsg").textContent=m;$("tUndo").hidden=!undo;$("toast").classList.add("show");clearTimeout(toastT);toastT=setTimeout(()=>$("toast").classList.remove("show"),undo?7000:3500)}
-
-/* ---------- backup: one file with every picture inside ---------- */
-const toData=b=>new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result);f.readAsDataURL(b)});
-$("exportBtn").onclick=async()=>{
- showToast("Preparing backup…");
- const out={app:"inspiration",version:1,cats,items:[]};
- for(const it of items)out.items.push({...it,img:it.img?await toData(it.img):null});
- const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(out)],{type:"application/json"}));
- a.download=`inspiration-backup-${new Date().toLocaleDateString("en-CA")}.json`;document.body.appendChild(a);a.click();a.remove();showToast("Backup downloaded");
-};
-$("importBtn").onclick=()=>$("backupFile").click();
-$("backupFile").onchange=async()=>{
- const f=$("backupFile").files[0];$("backupFile").value="";if(!f)return;
- let d;try{d=JSON.parse(await f.text())}catch{}
- if(!d||d.app!=="inspiration"||!Array.isArray(d.items)){showToast("That file isn't an Inspiration backup.");return}
- for(const c of d.cats||[])if(typeof c==="string"&&!cats.includes(c))cats.push(c.slice(0,40));saveCats();
- const have=new Set(items.map(i=>i.id));let n=0;
- for(const r of d.items){if(!r||have.has(r.id))continue;
-  const it={id:String(r.id||newId()),title:String(r.title||"").slice(0,80),url:normUrl(r.url||""),note:String(r.note||"").slice(0,1000),category:String(r.category||""),img:null,w:Number(r.w)||0,h:Number(r.h)||0,added:Number(r.added)||Date.now()};
-  if(typeof r.img==="string"&&r.img.startsWith("data:image/"))it.img=await (await fetch(r.img)).blob();
-  if(!it.img&&!it.url)continue;
-  try{await dbPut(it);items.push(it);n++}catch{showToast("This browser ran out of space during restore.");break}}
- render();showToast(n?`Restored ${n} item${n>1?"s":""}`:"Nothing new to restore");
-};
 
 /* ---------- theme (same key as tubosun.site) ---------- */
 $("theme").onclick=()=>{const t=document.documentElement.dataset.theme==="light"?"dark":"light";document.documentElement.dataset.theme=t;try{localStorage.setItem("theme",t)}catch{}};

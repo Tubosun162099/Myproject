@@ -16,7 +16,6 @@ The page is `index.html` (no build step) plus one small serverless function, `ap
   project), so they show on every device. A passcode is asked once per device; it is the
   `INSP_PASSCODE` environment variable on Vercel and is never sent to the page.
 - **Pictures** stay in the browser that added them (IndexedDB), resized to at most 1800px.
-  Use **Download backup** / **Restore backup** in the footer to move them.
 
 The function reads the store from `KV_REST_API_URL` / `KV_REST_API_TOKEN` (or the
 `UPSTASH_REDIS_REST_*` names), which the Upstash integration adds when the store is
