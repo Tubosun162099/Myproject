@@ -60,9 +60,19 @@ main{padding:6px var(--g) 120px}
 @keyframes in{from{opacity:0;transform:translateY(14px)}}
 .item img{display:block;width:100%;height:auto;transition:transform 1s var(--ease)}
 .item:hover img{transform:scale(1.03)}
-.item .lk{display:flex;flex-direction:column;justify-content:flex-end;aspect-ratio:4/3;padding:16px;background:var(--tile2)}
-.item .lk b{font-size:84px;font-weight:500;line-height:.85;letter-spacing:-.06em}
-.item .lk span{color:var(--muted);font-size:13px;margin-top:10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.item.link{cursor:pointer;background:var(--tile2);padding:18px 18px 14px;display:flex;flex-direction:column;gap:10px;min-height:170px}
+.fav{width:40px;height:40px;border-radius:10px;background:var(--chip);display:grid;place-items:center;overflow:hidden;flex:none;font-weight:500;font-size:20px;color:var(--text)}
+.fav img{width:28px;height:28px;display:block}
+.item.link h3{margin:4px 0 0;font-size:21px;font-weight:500;line-height:1.15;letter-spacing:-.03em;overflow-wrap:anywhere}
+.item.link p{margin:0;color:var(--muted);font-size:14px;line-height:1.4;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.item.link .lf{display:flex;align-items:center;gap:8px;margin-top:auto;padding-top:8px;font-size:13px;color:var(--muted)}
+.item.link .lf .d{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.item.link .go{margin-left:auto;flex:none;padding:7px 12px;border-radius:99px;border:1px solid var(--pill-border);color:var(--text);font-size:13px;white-space:nowrap}
+.item.link .go:hover{background:var(--text);color:var(--bg)}
+.item.link .cat{font-size:12px;color:var(--faint)}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border-radius:16px;background:var(--chip)}
+.seg button{min-height:42px;border:0;border-radius:12px;background:none;color:var(--muted);cursor:pointer;font-size:15px}
+.seg button.on{background:var(--panel);color:var(--text);box-shadow:0 1px 4px rgba(0,0,0,.25)}
 .item .cap{position:absolute;left:8px;right:8px;bottom:8px;display:flex;gap:6px;align-items:center;padding:7px 11px;border-radius:12px;background:rgba(0,0,0,.55);color:#fff;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);font-size:13px;opacity:0;transform:translateY(6px);transition:opacity .3s,transform .4s var(--ease)}
 .item .cap em{font-style:normal;opacity:.65;margin-left:auto;white-space:nowrap}
 .item .cap span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -100,7 +110,7 @@ textarea{min-height:70px;resize:vertical}
 .vw{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}
 .vw .pic{background:var(--tile);display:grid;place-items:center;min-height:300px;max-height:80vh;overflow:auto}
 .vw .pic img{max-width:100%;max-height:80vh;display:block}
-.vw .pic .lk{font-size:160px;font-weight:500;letter-spacing:-.06em}
+.vw .pic .lk{display:grid;place-items:center}.vw .pic .fav img{width:64px;height:64px}
 .vw .side{padding:22px;display:grid;gap:12px;align-content:start}
 .vw .close{justify-self:end}
 .vw .open{justify-content:flex-start}
@@ -140,8 +150,8 @@ textarea{min-height:70px;resize:vertical}
 <main>
  <div class="wall" id="wall"></div>
  <div class="empty" id="empty" hidden role="button" tabindex="0">
-  <h2 id="emptyTitle">Drop your first picture</h2>
-  <p>Drag screenshots onto this page, paste one with Ctrl+V / ⌘V, or add a website link.</p>
+  <h2 id="emptyTitle">Add your first link or picture</h2>
+  <p>Save a website link, or drag screenshots onto this page (paste with Ctrl+V / ⌘V works too).</p>
   <span class="btn solid">+ Add</span>
  </div>
 </main>
@@ -160,13 +170,14 @@ textarea{min-height:70px;resize:vertical}
 <dialog id="addDlg">
  <form class="dl" id="addForm" method="dialog">
   <h2>Add inspiration</h2>
-  <div class="zone" id="zone" tabindex="0" role="button" aria-label="Choose a picture">
+  <div class="seg" role="tablist"><button type="button" id="mLink" class="on" role="tab">Link</button><button type="button" id="mPic" role="tab">Picture</button></div>
+  <div class="zone" id="zone" tabindex="0" role="button" aria-label="Choose a picture" hidden>
    <div id="zoneTxt"><b>Drop a screenshot here</b>or click to choose · paste with Ctrl+V / ⌘V</div>
   </div>
-  <div class="or">or</div>
-  <label class="f">Website link<input id="aUrl" inputmode="url" placeholder="linear.app"></label>
+  <label class="f"><span id="urlLbl">Website link</span><input id="aUrl" inputmode="url" placeholder="linear.app"></label>
   <label class="f">Title (optional)<input id="aTitle" placeholder="What is it?"></label>
   <label class="f">Category<select id="aCat"></select></label>
+  <label class="f">Note (optional)<textarea id="aNote" placeholder="What do you like about it?"></textarea></label>
   <p class="err" id="aErr" hidden></p>
   <div class="row"><button class="btn solid" type="submit" value="save">Save</button><button class="btn" type="button" id="aCancel">Cancel</button></div>
  </form>
@@ -181,7 +192,7 @@ textarea{min-height:70px;resize:vertical}
    <label class="f">Category<select id="vCat"></select></label>
    <label class="f">Website link<input id="vUrl" inputmode="url" placeholder="Add a link"></label>
    <label class="f">Notes<textarea id="vNote" placeholder="What do you like about it?"></textarea></label>
-   <div class="row"><a class="btn" id="vOpen" target="_blank" rel="noopener noreferrer">Visit site ↗</a><button class="btn danger" id="vDel" type="button">Delete</button></div>
+   <div class="row"><a class="btn" id="vOpen" target="_blank" rel="noopener noreferrer">Visit site ↗</a><button class="btn" id="vPicBtn" type="button">Add picture</button><button class="btn danger" id="vDel" type="button">Delete</button></div>
    <div class="meta" id="vMeta"></div>
   </div>
  </div>
@@ -245,6 +256,7 @@ async function addPictures(files,cat){
 }
 
 /* ---------- render ---------- */
+const favicon=(h,t)=>{const l=esc((t.charAt(0)||"?").toUpperCase());return h?`<img src="https://www.google.com/s2/favicons?domain=${encodeURIComponent(h)}&sz=64" alt="" loading="lazy" onerror="this.replaceWith(document.createTextNode('${l}'))">`:l};
 const catOf=it=>it.category&&cats.includes(it.category)?it.category:UNSORTED;
 function render(){
  const counts={};for(const it of items){const c=catOf(it);counts[c]=(counts[c]||0)+1}
@@ -257,36 +269,43 @@ function render(){
  $("catTools").hidden=!cur||cur===UNSORTED;
  $("drop").textContent=`Drop to add to ${cur||"Unsorted"}`;
  const v=items.filter(it=>!cur||catOf(it)===cur).sort((a,b)=>b.added-a.added);
- $("empty").hidden=v.length>0;$("emptyTitle").textContent=items.length?`Nothing in ${cur} yet`:"Drop your first picture";
+ $("empty").hidden=v.length>0;$("emptyTitle").textContent=items.length?`Nothing in ${cur} yet`:"Add your first link or picture";
  $("wall").innerHTML=v.map((it,i)=>{
   const t=it.title||nameFrom(it.url)||"Untitled",d=`style="animation-delay:${Math.min(i,16)*30}ms"`;
-  const body=it.img?`<img src="${imgUrl(it)}" alt="${esc(t)}" loading="lazy" width="${it.w||400}" height="${it.h||300}">`:`<div class="lk"><b>${esc((t.charAt(0)||"?").toUpperCase())}</b><span>${esc(host(it.url))}</span></div>`;
-  return `<button class="item" data-id="${esc(it.id)}" type="button" ${d}>${body}<span class="cap"><span>${esc(t)}</span><em>${esc(catOf(it))}</em></span></button>`}).join("");
+  if(!it.img){const h=host(it.url);
+   return `<div class="item link" data-id="${esc(it.id)}" role="button" tabindex="0" ${d}><div class="fav">${favicon(h,t)}</div><h3>${esc(t)}</h3>${it.note?`<p>${esc(it.note)}</p>`:""}<div class="lf"><span class="d">${esc(h)}</span>${it.url?`<a class="go" href="${esc(it.url)}" target="_blank" rel="noopener noreferrer">Visit ↗</a>`:""}</div>${cur?"":`<span class="cat">${esc(catOf(it))}</span>`}</div>`}
+  return `<button class="item" data-id="${esc(it.id)}" type="button" ${d}><img src="${imgUrl(it)}" alt="${esc(t)}" loading="lazy" width="${it.w||400}" height="${it.h||300}"><span class="cap"><span>${esc(t)}</span><em>${esc(catOf(it))}</em></span></button>`}).join("");
  const opts=c=>[...cats,UNSORTED].map(x=>`<option value="${esc(x===UNSORTED?"":x)}"${(c||"")===(x===UNSORTED?"":x)?" selected":""}>${esc(x)}</option>`).join("");
  $("aCat").innerHTML=opts(cur===UNSORTED?"":cur);
 }
 
 /* ---------- add dialog ---------- */
 function setPending(p){pending=p;if(p){$("zoneTxt").innerHTML=`<img src="${p.url}" alt=""><button class="btn x" type="button" id="zClear">Remove</button>`;$("zClear").onclick=e=>{e.stopPropagation();setPending(null)}}else $("zoneTxt").innerHTML=`<b>Drop a screenshot here</b>or click to choose · paste with Ctrl+V / ⌘V`}
-function openAdd(){$("addForm").reset();setPending(null);$("aErr").hidden=true;render();$("addDlg").showModal()}
-$("addBtn").onclick=openAdd;$("empty").onclick=openAdd;$("empty").onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();openAdd()}};
+let mode="link";
+function setMode(m){mode=m;$("mLink").classList.toggle("on",m==="link");$("mPic").classList.toggle("on",m==="pic");$("zone").hidden=m!=="pic";$("urlLbl").textContent=m==="pic"?"Website link (optional)":"Website link";$("aErr").hidden=true;(m==="pic"?$("zone"):$("aUrl")).focus()}
+$("mLink").onclick=()=>setMode("link");$("mPic").onclick=()=>setMode("pic");
+function openAdd(m){$("addForm").reset();setPending(null);$("aErr").hidden=true;render();$("addDlg").showModal();setMode(m==="pic"?"pic":"link")}
+$("addBtn").onclick=()=>openAdd();$("empty").onclick=()=>openAdd();$("empty").onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();openAdd()}};
 $("aCancel").onclick=()=>$("addDlg").close();
 $("zone").onclick=()=>{$("file").dataset.mode="dialog";$("file").click()};
 $("zone").onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();$("zone").click()}};
 $("zone").ondragover=e=>{e.preventDefault();e.stopPropagation();$("zone").classList.add("over")};
 $("zone").ondragleave=()=>$("zone").classList.remove("over");
 $("zone").ondrop=e=>{e.preventDefault();e.stopPropagation();$("zone").classList.remove("over");const f=[...e.dataTransfer.files].find(x=>x.type.startsWith("image/"));if(f)setPending({file:f,url:URL.createObjectURL(f)})};
-$("file").onchange=async()=>{const fs=[...$("file").files];$("file").value="";if(!fs.length)return;
- if($("file").dataset.mode==="dialog"&&fs.length===1){setPending({file:fs[0],url:URL.createObjectURL(fs[0])});return}
- if($("addDlg").open)$("addDlg").close();const c=$("addDlg").open?$("aCat").value:(cur===UNSORTED?"":cur);const n=await addPictures(fs,c);if(n)showToast(`Added ${n} picture${n>1?"s":""}`)};
+$("file").onchange=async()=>{const fs=[...$("file").files].filter(f=>f.type.startsWith("image/")),m=$("file").dataset.mode||"";$("file").value="";$("file").dataset.mode="";if(!fs.length)return;
+ if(m==="viewer"){if(viewing)await attachPicture(viewing,fs[0]);return}
+ if(m==="dialog"&&fs.length===1){setPending({file:fs[0],url:URL.createObjectURL(fs[0])});return}
+ const c=$("addDlg").open?$("aCat").value:(cur===UNSORTED?"":cur);if($("addDlg").open)$("addDlg").close();const n=await addPictures(fs,c);if(n)showToast(`Added ${n} picture${n>1?"s":""}`)};
 $("addForm").addEventListener("submit",async e=>{
  e.preventDefault();
- const raw=$("aUrl").value.trim(),url=normUrl(raw),cat=$("aCat").value,title=$("aTitle").value.trim().slice(0,80);
+ const raw=$("aUrl").value.trim(),url=normUrl(raw),cat=$("aCat").value,title=$("aTitle").value.trim().slice(0,80),note=$("aNote").value.trim().slice(0,1000);
+ const pic=mode==="pic"?pending:null;
  if(raw&&!url){$("aErr").textContent="That link doesn't look right. Try something like linear.app";$("aErr").hidden=false;return}
- if(!pending&&!url){$("aErr").textContent="Add a picture or a website link.";$("aErr").hidden=false;return}
+ if(mode==="link"&&!url){$("aErr").textContent="Paste a website link.";$("aErr").hidden=false;return}
+ if(mode==="pic"&&!pic){$("aErr").textContent="Drop or choose a picture first.";$("aErr").hidden=false;return}
  try{
-  let it={id:newId(),title:title||(pending?titleOf(pending.file):nameFrom(url)),url,note:"",category:cat,img:null,w:0,h:0,added:Date.now()};
-  if(pending){const s=await shrink(pending.file);it.img=s.blob;it.w=s.w;it.h=s.h}
+  let it={id:newId(),title:title||(pic?titleOf(pic.file)||nameFrom(url):nameFrom(url)),url,note,category:cat,img:null,w:0,h:0,added:Date.now()};
+  if(pic){const pending=pic;const s=await shrink(pending.file);it.img=s.blob;it.w=s.w;it.h=s.h}
   await dbPut(it);items.push(it);$("addDlg").close();render();showToast("Saved");
  }catch(err){$("aErr").textContent=err.name==="QuotaExceededError"?"This browser is out of space.":(err.message||"Couldn't save that.");$("aErr").hidden=false}
 });
@@ -300,7 +319,7 @@ addEventListener("dragover",e=>{if(hasFiles(e))e.preventDefault()});
 addEventListener("drop",async e=>{if(!hasFiles(e))return;e.preventDefault();dragDepth=0;$("drop").hidden=true;if(document.querySelector("dialog[open]"))return;const n=await addPictures(e.dataTransfer.files,cur===UNSORTED?"":cur);if(n)showToast(`Added ${n} picture${n>1?"s":""} to ${cur&&cur!==UNSORTED?cur:"Unsorted"}`)});
 addEventListener("paste",async e=>{
  const fs=[...(e.clipboardData?.files||[])].filter(f=>f.type.startsWith("image/"));if(!fs.length)return;
- if($("addDlg").open){e.preventDefault();setPending({file:fs[0],url:URL.createObjectURL(fs[0])});return}
+ if($("addDlg").open){e.preventDefault();setMode("pic");setPending({file:fs[0],url:URL.createObjectURL(fs[0])});return}
  if(document.querySelector("dialog[open]"))return;
  e.preventDefault();const n=await addPictures(fs,cur===UNSORTED?"":cur);if(n)showToast(`Pasted into ${cur&&cur!==UNSORTED?cur:"Unsorted"}`);
 });
@@ -322,11 +341,13 @@ $("catForm").addEventListener("submit",async e=>{
 });
 
 /* ---------- viewer: open, edit in place, delete ---------- */
-$("wall").addEventListener("click",e=>{const b=e.target.closest(".item");if(b)openViewer(b.dataset.id)});
+$("wall").addEventListener("click",e=>{if(e.target.closest("a"))return;const b=e.target.closest(".item");if(b)openViewer(b.dataset.id)});
+$("wall").addEventListener("keydown",e=>{const b=e.target.closest(".item.link");if(b&&e.target===b&&(e.key==="Enter"||e.key===" ")){e.preventDefault();openViewer(b.dataset.id)}});
 function openViewer(id){
  const it=items.find(x=>x.id===id);if(!it)return;viewing=it;
  const t=it.title||nameFrom(it.url)||"Untitled";
- $("vPic").innerHTML=it.img?`<img src="${imgUrl(it)}" alt="${esc(t)}">`:`<div class="lk">${esc((t.charAt(0)||"?").toUpperCase())}</div>`;
+ $("vPic").innerHTML=it.img?`<img src="${imgUrl(it)}" alt="${esc(t)}">`:`<div class="lk"><div class="fav" style="width:96px;height:96px;border-radius:24px;font-size:44px">${favicon(host(it.url),t).replace('width:28px','')}</div></div>`;
+ $("vPicBtn").textContent=it.img?"Replace picture":"Add picture";
  $("vTitle").value=it.title||"";$("vUrl").value=it.url||"";$("vNote").value=it.note||"";
  $("vCat").innerHTML=[...cats,UNSORTED].map(x=>`<option value="${esc(x===UNSORTED?"":x)}">${esc(x)}</option>`).join("");$("vCat").value=cats.includes(it.category)?it.category:"";
  syncOpen();$("vMeta").textContent="Added "+new Date(it.added).toLocaleDateString(undefined,{day:"numeric",month:"short",year:"numeric"});
@@ -341,6 +362,8 @@ $("vUrl").addEventListener("input",syncOpen);$("vCat").addEventListener("change"
 $("vClose").onclick=()=>$("viewer").close();
 $("viewer").addEventListener("close",()=>{saveViewing();viewing=null});
 $("viewer").addEventListener("click",e=>{if(e.target===$("viewer"))$("viewer").close()});
+$("vPicBtn").onclick=()=>{$("file").dataset.mode="viewer";$("file").click()};
+async function attachPicture(it,f){try{const s=await shrink(f);it.img=s.blob;it.w=s.w;it.h=s.h;await dbPut(it);if(urls.has(it.id)){URL.revokeObjectURL(urls.get(it.id));urls.delete(it.id)}render();if(viewing===it)openViewer(it.id);showToast("Picture added")}catch(e){showToast(e.name==="QuotaExceededError"?"This browser is out of space.":"Couldn't add that picture.")}}
 $("vDel").onclick=async()=>{const it=viewing;viewing=null;$("viewer").close();items=items.filter(x=>x.id!==it.id);await dbDel(it.id);lastDeleted=it;render();showToast("Deleted",true)};
 $("tUndo").onclick=async()=>{if(!lastDeleted)return;const it=lastDeleted;lastDeleted=null;await dbPut(it);items.push(it);render();$("toast").classList.remove("show")};
 function showToast(m,undo){$("tMsg").textContent=m;$("tUndo").hidden=!undo;$("toast").classList.add("show");clearTimeout(toastT);toastT=setTimeout(()=>$("toast").classList.remove("show"),undo?7000:3500)}
