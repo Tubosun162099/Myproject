@@ -126,6 +126,8 @@ textarea{min-height:70px;resize:vertical}
 .foot button{background:none;border:0;padding:0;color:inherit;cursor:pointer}
 .foot button:hover,.foot a:hover{color:var(--text)}
 .foot .r{margin-left:auto}
+.foot .r button{text-decoration:underline;text-underline-offset:3px}
+.lockTxt{margin:0;color:var(--muted);font-size:15px}
 
 @media(max-width:760px){.vw{grid-template-columns:minmax(0,1fr)}.vw .pic{max-height:55vh}.vw .pic img{max-height:55vh}}
 @media(max-width:560px){.wall{columns:2;column-gap:8px}.item{margin-bottom:8px}.name span,.name .sl{display:none}.btn{padding:0 16px}}
@@ -162,7 +164,7 @@ textarea{min-height:70px;resize:vertical}
  <a href="https://tubosun.site/">tubosun.site</a>
  <button id="exportBtn" type="button">Download backup</button>
  <button id="importBtn" type="button">Restore backup</button>
- <span class="r">Saved in this browser</span>
+ <span class="r" id="syncSt">Saved in this browser</span>
 </footer>
 
 <div class="drop" id="drop" hidden>Drop to add</div>
@@ -208,6 +210,16 @@ textarea{min-height:70px;resize:vertical}
  </form>
 </dialog>
 
+<dialog id="lockDlg">
+ <form class="dl" id="lockForm" method="dialog">
+  <h2>Enter your passcode</h2>
+  <p class="lockTxt">Your links are saved online so they show on every device. Enter your passcode once on this device.</p>
+  <label class="f">Passcode<input id="lockPass" type="password" autocomplete="current-password"></label>
+  <p class="err" id="lockErr" hidden></p>
+  <div class="row"><button class="btn solid" type="submit">Unlock</button><button class="btn" type="button" id="lockLater">Not now</button></div>
+ </form>
+</dialog>
+
 <div class="toast" id="toast" role="status"><span id="tMsg"></span><button id="tUndo" type="button" hidden>Undo</button></div>
 
 <script>
@@ -225,13 +237,79 @@ let idb=null;
 function openDb(){return new Promise((res,rej)=>{const r=indexedDB.open("inspiration",1);r.onupgradeneeded=()=>r.result.createObjectStore("items",{keyPath:"id"});r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
 function tx(mode,fn){return new Promise((res,rej)=>{const t=idb.transaction("items",mode),s=t.objectStore("items");const out=fn(s);t.oncomplete=()=>res(out&&out.result);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error)})}
 const dbAll=()=>tx("readonly",s=>s.getAll());
-const dbPut=it=>tx("readwrite",s=>s.put(it));
-const dbDel=id=>tx("readwrite",s=>s.delete(id));
+const dbPutLocal=it=>tx("readwrite",s=>s.put(it));
+const dbDelLocal=id=>tx("readwrite",s=>s.delete(id));
+// dbPut/dbDel also send links to the online store so every device sees them
+const dbPut=async it=>{if(it.url)it.dirty=true;await dbPutLocal(it);queuePush(it)};
+const dbDel=async id=>{await dbDelLocal(id);queueDel(id)};
 const loadCats=()=>{try{const v=JSON.parse(localStorage.getItem("insp-cats")||"null");return Array.isArray(v)?v:null}catch{return null}};
-const saveCats=()=>{try{localStorage.setItem("insp-cats",JSON.stringify(cats))}catch{}};
+const saveCatsLocal=()=>{try{localStorage.setItem("insp-cats",JSON.stringify(cats))}catch{}};
+const saveCats=()=>{saveCatsLocal();queueCats()};
 
 let items=[],cats=loadCats()||["Landing page","Mobile","Typography","Colour","Dashboard"],cur="",urls=new Map(),viewing=null,pending=null,lastDeleted=null,toastT=0;
 try{cur=localStorage.getItem("insp-cur")||""}catch{}
+
+/* ---------- sync: links + categories go online; pictures stay on each device ---------- */
+let pass="",syncOn=false,pushQ=new Map(),delQ=new Set(),catsDirty=false,pushT=0,syncing=false;
+try{pass=localStorage.getItem("insp-pass")||"";for(const id of JSON.parse(localStorage.getItem("insp-del")||"[]"))delQ.add(id)}catch{}
+const saveDelQ=()=>{try{localStorage.setItem("insp-del",JSON.stringify([...delQ]))}catch{}};
+const meta=it=>({id:it.id,title:it.title||"",url:it.url,note:it.note||"",category:it.category||"",added:it.added});
+const api=(method,body)=>fetch("/api/data",{method,cache:"no-store",headers:{"x-passcode":pass,"content-type":"application/json"},body:body?JSON.stringify(body):undefined});
+function queuePush(it){if(!it.url)return;if(delQ.delete(it.id))saveDelQ();pushQ.set(it.id,it);schedule()}
+function queueDel(id){pushQ.delete(id);delQ.add(id);saveDelQ();schedule()}
+function queueCats(){catsDirty=true;schedule()}
+function schedule(){if(!syncOn)return;clearTimeout(pushT);pushT=setTimeout(flush,300)}
+async function flush(){
+ if(!syncOn)return;
+ const its=[...pushQ.values()],ids=[...delQ],c=catsDirty;pushQ.clear();catsDirty=false;
+ try{
+  if(its.length||c){const r=await api("POST",{items:its.map(meta),...(c?{cats}:{})});if(!r.ok)throw 0;
+   for(const it of its)if(items.some(x=>x.id===it.id)){it.dirty=false;it.synced=true;await dbPutLocal(it)}}
+  if(ids.length){const r=await api("DELETE",{ids});if(!r.ok)throw 0;for(const id of ids)delQ.delete(id);saveDelQ()}
+  setSync("on");
+ }catch{for(const it of its)if(!pushQ.has(it.id))pushQ.set(it.id,it);if(c)catsDirty=true;setSync("err")}
+}
+async function pull(){
+ if(syncing||!idb)return;syncing=true;
+ try{
+  if(!pass){syncOn=false;setSync("off");showLock();return}
+  let r;try{r=await api("GET")}catch{setSync("err");return}
+  if(r.status===401||r.status===429){pass="";try{localStorage.removeItem("insp-pass")}catch{}syncOn=false;setSync("off");showLock(r.status===429?"Too many wrong tries. Wait 15 minutes, then try again.":"That passcode didn't work. Try again.");return}
+  if(!r.ok){syncOn=false;setSync(r.status===503?"unset":"err");return}
+  const d=await r.json();syncOn=true;
+  const remote=new Map((d.items||[]).map(x=>[x.id,x]));
+  for(const it of [...items]){
+   if(!it.url)continue;const rm=remote.get(it.id);remote.delete(it.id);
+   if(rm){if(it.dirty)pushQ.set(it.id,it);else{Object.assign(it,{title:rm.title,url:rm.url,note:rm.note,category:rm.category,added:rm.added,synced:true});await dbPutLocal(it)}}
+   else if(delQ.has(it.id))continue;
+   else if(it.synced&&!it.dirty){items=items.filter(x=>x!==it);await dbDelLocal(it.id)} // deleted on another device
+   else pushQ.set(it.id,it); // never uploaded yet
+  }
+  for(const rm of remote.values()){if(delQ.has(rm.id))continue;const it={...rm,img:null,w:0,h:0,synced:true,dirty:false};items.push(it);await dbPutLocal(it)}
+  let first=false;try{first=!localStorage.getItem("insp-synced")}catch{}
+  if(Array.isArray(d.cats)){const merged=[...d.cats];if(first)for(const c of cats)if(!merged.includes(c)){merged.push(c);catsDirty=true}cats=merged}else catsDirty=true;
+  for(const it of items)if(it.category&&!cats.includes(it.category)&&it.dirty){cats.push(it.category);catsDirty=true}
+  saveCatsLocal();try{localStorage.setItem("insp-synced","1")}catch{}
+  render();await flush();
+ }finally{syncing=false}
+}
+function setSync(st){
+ const el=$("syncSt");
+ if(st==="on"){el.innerHTML=`Synced on all your devices · <button type="button" id="signOut">Sign out</button>`;$("signOut").onclick=()=>{pass="";syncOn=false;try{localStorage.removeItem("insp-pass")}catch{}setSync("off");showToast("Signed out on this device")}}
+ else if(st==="off"){el.innerHTML=`Saved in this browser only · <button type="button" id="signIn">Turn on sync</button>`;$("signIn").onclick=()=>showLock()}
+ else if(st==="unset")el.textContent="Saved in this browser (online sync isn't set up yet)";
+ else el.textContent="Couldn't reach sync. Saved here; will retry.";
+}
+function showLock(msg){if($("lockDlg").open)return;$("lockPass").value="";$("lockErr").textContent=msg||"";$("lockErr").hidden=!msg;$("lockDlg").showModal();$("lockPass").focus()}
+$("lockLater").onclick=()=>{$("lockDlg").close();setSync("off")};
+$("lockForm").addEventListener("submit",async e=>{
+ e.preventDefault();const v=$("lockPass").value;if(!v){$("lockPass").focus();return}
+ pass=v;let r=null;try{r=await api("GET")}catch{}
+ if(!r||r.status===401||r.status===429){pass="";$("lockErr").textContent=!r?"Couldn't connect. Check your internet and try again.":r.status===429?"Too many wrong tries. Wait 15 minutes, then try again.":"Wrong passcode. Try again.";$("lockErr").hidden=false;return}
+ try{localStorage.setItem("insp-pass",v)}catch{}
+ $("lockDlg").close();await pull();showToast(syncOn?"Unlocked. Your links now sync across devices.":"Passcode saved. Online sync isn't set up yet.");
+});
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&pass)pull()});
 
 /* ---------- pictures: shrink before saving so the browser doesn't fill up ---------- */
 async function shrink(file){
@@ -422,6 +500,7 @@ openDb().then(async d=>{
   localStorage.removeItem("shelf-local")}}catch{}
  try{navigator.storage?.persist?.()}catch{}
  render();
+ pull();
 }).catch(()=>{$("wall").innerHTML="";$("empty").hidden=false;$("emptyTitle").textContent="This browser can't save here";showToast("Saving is blocked in this browser (private mode?). Try a normal window.")});
 }
 </script>
